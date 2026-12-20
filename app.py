@@ -186,6 +186,9 @@ import os
 
 @st.cache_data
 def load_items_from_df(raw_df):
+    if "Store_ID" in raw_df.columns:
+    grouped = raw_df.groupby(["Store_ID", "Product_Name"], as_index=False).last()
+else:
     grouped = raw_df.groupby("Product_Name", as_index=False).last()
     def safe_num(row, col, default, min_val=0):
         val = pd.to_numeric(row.get(col, default), errors="coerce")
@@ -197,6 +200,7 @@ def load_items_from_df(raw_df):
     for idx, r in grouped.iterrows():
         loaded.append({
             "id": str(r.get("Product_ID", f"PROD_{idx}")),
+            "store": str(r.get("Store_ID", "STORE_01")),
             "name": str(r.get("Product_Name", f"Item {idx}")),
             "category": str(r.get("Category", "General")),
             "stock": safe_num(r, "Opening_Inventory_Units", 40, 0),
@@ -245,14 +249,17 @@ with tab1:
             c_top2.caption(f"{len(ITEMS)} items")
 
             search = st.text_input("Search", placeholder="Search item name...", label_visibility="collapsed")
+            stores = ["All Stores"] + sorted(list({i.get("store", "STORE_01") for i in ITEMS}))
+selected_store = st.selectbox("Store", stores, label_visibility="collapsed")
             categories = ["All"] + sorted(list({i["category"] for i in ITEMS}))
             selected_cat = st.selectbox("Category", categories, label_visibility="collapsed")
 
             filtered = [
-                i for i in ITEMS
-                if (selected_cat == "All" or i["category"] == selected_cat)
-                and search.lower() in i["name"].lower()
-            ]
+    i for i in ITEMS
+    if (selected_store == "All Stores" or i.get("store", "STORE_01") == selected_store)
+    and (selected_cat == "All" or i["category"] == selected_cat)
+    and search.lower() in i["name"].lower()
+]
 
             if not filtered:
                 st.info("No matching items.")
@@ -264,12 +271,12 @@ with tab1:
                     tag = "HIGH" if r_cls == "high" else ("MED" if r_cls == "med" else "LOW")
                     is_sel = st.session_state.selected_item == item["name"]
                     label = f"{'▶ ' if is_sel else ''}{item['name']}  ·  {tag} ({item['stock']}u)"
-                    if st.button(label, key=f"btn_{item['id']}_{item['name']}", use_container_width=True,
+                    if st.button(label, key=f"btn_{item.get('store', 'S1')}_{item['id']}_{item['name']}", use_container_width=True,
                                  type="primary" if is_sel else "secondary"):
                         st.session_state.selected_item = item["name"]
                         st.rerun()
 
-    current = next((i for i in ITEMS if i["name"] == st.session_state.selected_item), ITEMS[0])
+  current = next((i for i in filtered if i["name"] == st.session_state.selected_item), filtered[0] if filtered else ITEMS[0])
 
     with col_main:
         # Sliders live underneath; compute first using session slider values if present
