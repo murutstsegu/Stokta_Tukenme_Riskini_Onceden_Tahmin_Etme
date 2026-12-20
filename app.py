@@ -187,17 +187,23 @@ import os
 @st.cache_data
 def load_items_from_df(raw_df):
     grouped = raw_df.groupby("Product_Name", as_index=False).last()
+    def safe_num(row, col, default, min_val=0):
+        val = pd.to_numeric(row.get(col, default), errors="coerce")
+        if pd.isna(val):
+            return default
+        return int(max(min_val, round(float(val))))
+
     loaded = []
     for idx, r in grouped.iterrows():
         loaded.append({
             "id": str(r.get("Product_ID", f"PROD_{idx}")),
             "name": str(r.get("Product_Name", f"Item {idx}")),
             "category": str(r.get("Category", "General")),
-            "stock": int(max(0, round(float(r.get("Opening_Inventory_Units", 40))))),
-            "daily_sales": int(max(1, round(float(r.get("Effective_Demand_Units", 20))))),
-            "lead_time": int(max(1, round(float(r.get("Lead_Time_Days", 3))))),
-            "rop": int(max(10, round(float(r.get("Reorder_Point", 70))))),
-            "expiry": int(max(1, round(float(r.get("Days_To_Expiry", 7))))),
+            "stock": safe_num(r, "Opening_Inventory_Units", 40, 0),
+            "daily_sales": safe_num(r, "Effective_Demand_Units", 20, 1),
+            "lead_time": safe_num(r, "Lead_Time_Days", 3, 1),
+            "rop": safe_num(r, "Reorder_Point", 70, 10),
+            "expiry": safe_num(r, "Days_To_Expiry", 7, 1),
         })
     return loaded
 
