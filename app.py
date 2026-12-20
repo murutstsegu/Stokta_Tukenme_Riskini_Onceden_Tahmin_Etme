@@ -186,10 +186,10 @@ import os
 
 @st.cache_data
 def load_items_from_df(raw_df):
-    if "Store_ID" in raw_df.columns:
-    grouped = raw_df.groupby(["Store_ID", "Product_Name"], as_index=False).last()
-else:
-    grouped = raw_df.groupby("Product_Name", as_index=False).last()
+ if "Store_ID" in raw_df.columns:
+        grouped = raw_df.groupby(["Store_ID", "Product_Name"], as_index=False).last()
+    else:
+        grouped = raw_df.groupby("Product_Name", as_index=False).last()
     def safe_num(row, col, default, min_val=0):
         val = pd.to_numeric(row.get(col, default), errors="coerce")
         if pd.isna(val):
