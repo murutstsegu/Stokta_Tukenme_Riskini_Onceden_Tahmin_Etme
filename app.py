@@ -182,28 +182,39 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# --- Optional CSV Uploader in Sidebar ---
+import os
+
+@st.cache_data
+def load_items_from_df(raw_df):
+    grouped = raw_df.groupby("Product_Name", as_index=False).last()
+    loaded = []
+    for idx, r in grouped.iterrows():
+        loaded.append({
+            "id": str(r.get("Product_ID", f"PROD_{idx}")),
+            "name": str(r.get("Product_Name", f"Item {idx}")),
+            "category": str(r.get("Category", "General")),
+            "stock": int(max(0, round(float(r.get("Opening_Inventory_Units", 40))))),
+            "daily_sales": int(max(1, round(float(r.get("Effective_Demand_Units", 20))))),
+            "lead_time": int(max(1, round(float(r.get("Lead_Time_Days", 3))))),
+            "rop": int(max(10, round(float(r.get("Reorder_Point", 70))))),
+            "expiry": int(max(1, round(float(r.get("Days_To_Expiry", 7))))),
+        })
+    return loaded
+
 with st.sidebar:
     st.header("Load Full Dataset")
     uploaded = st.file_uploader("Upload inventory_management.csv", type=["csv"])
     if uploaded is not None:
         raw_df = pd.read_csv(uploaded)
-        st.success(f"Loaded {len(raw_df):,} rows")
-        grouped = raw_df.groupby("Product_Name", as_index=False).last()
-        ITEMS = []
-        for idx, r in grouped.iterrows():
-            ITEMS.append({
-                "id": str(r.get("Product_ID", f"PROD_{idx}")),
-                "name": str(r.get("Product_Name", f"Item {idx}")),
-                "category": str(r.get("Category", "General")),
-                "stock": int(max(0, round(float(r.get("Opening_Inventory_Units", 40))))),
-                "daily_sales": int(max(1, round(float(r.get("Effective_Demand_Units", 20))))),
-                "lead_time": int(max(1, round(float(r.get("Lead_Time_Days", 3))))),
-                "rop": int(max(10, round(float(r.get("Reorder_Point", 70))))),
-                "expiry": int(max(1, round(float(r.get("Days_To_Expiry", 7))))),
-            })
+        st.success(f"Loaded {len(raw_df):,} rows from upload")
+        ITEMS = load_items_from_df(raw_df)
+    elif os.path.exists("data/inventory_management.csv"):
+        raw_df = pd.read_csv("data/inventory_management.csv")
+        st.success(f"Loaded {len(raw_df):,} rows from repo")
+        ITEMS = load_items_from_df(raw_df)
     else:
         ITEMS = DEFAULT_ITEMS
+        st.info("Using 12 sample items. Upload your CSV to load all items.")
 
 # --- Session State ---
 if "selected_item" not in st.session_state:
@@ -240,7 +251,7 @@ with tab1:
             if not filtered:
                 st.info("No matching items.")
             else:
-                for item in filtered[:40]:
+                for item in filtered:
                     p, _, _, _, _, r_cls, _ = calc_risk(
                         item["stock"], item["daily_sales"], item["lead_time"], item["rop"], item["expiry"]
                     )
