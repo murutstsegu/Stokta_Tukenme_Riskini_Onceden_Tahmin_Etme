@@ -276,7 +276,7 @@ with tab1:
                         st.session_state.selected_item = item["name"]
                         st.rerun()
 
-  current = next((i for i in filtered if i["name"] == st.session_state.selected_item), filtered[0] if filtered else ITEMS[0])
+    current = next((i for i in filtered if i["name"] == st.session_state.selected_item), filtered[0] if filtered else ITEMS[0])
 
     with col_main:
         # Sliders live underneath; compute first using session slider values if present
