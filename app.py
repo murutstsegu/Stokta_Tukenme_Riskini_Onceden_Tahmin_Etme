@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import joblib
 
 st.set_page_config(
-    page_title="StokAI Analitik Paneli",
+    page_title="Stokta Tükenme Riski Tahmin Paneli",
     page_icon="📦",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -190,7 +190,7 @@ st.markdown("""
   <div class="brand-wrap">
     <div class="brand-icon">📦</div>
     <div>
-      <p class="brand-title">StokAI Analitik Paneli</p>
+      <p class="brand-title">Stokta Tükenme Riski Tahmin Paneli</p>
       <p class="brand-sub">XGBoost (Temiz) Stokta Tükenme Riski ve Talep Tahmini</p>
     </div>
   </div>
