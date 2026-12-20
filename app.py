@@ -206,7 +206,11 @@ import os
 def load_ml_model():
     path = "models/xgboost_clean.pkl"
     if os.path.exists(path):
-        return joblib.load(path)
+        try:
+            return joblib.load(path)
+        except Exception as e:
+            st.sidebar.warning(f"Model yüklenemedi (sürüm farkı): {e}")
+            return None
     return None
 
 ML_MODEL = load_ml_model()
