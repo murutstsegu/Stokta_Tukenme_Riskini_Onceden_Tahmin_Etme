@@ -17,7 +17,7 @@ st.set_page_config(
 st.markdown("""
 <style>
     .stApp { background-color: #f8fafc; }
-    .block-container { padding-top: 1.5rem; padding-bottom: 2rem; max-width: 1400px; }
+    .block-container { padding-top: 4rem; padding-bottom: 2rem; max-width: 1400px; }
     .top-header {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
         background: #ffffff; padding: 14px 20px; border-radius: 14px;
