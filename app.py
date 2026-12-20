@@ -250,7 +250,7 @@ with tab1:
 
             search = st.text_input("Search", placeholder="Search item name...", label_visibility="collapsed")
             stores = ["All Stores"] + sorted(list({i.get("store", "STORE_01") for i in ITEMS}))
-selected_store = st.selectbox("Store", stores, label_visibility="collapsed")
+            selected_store = st.selectbox("Store", stores, label_visibility="collapsed")
             categories = ["All"] + sorted(list({i["category"] for i in ITEMS}))
             selected_cat = st.selectbox("Category", categories, label_visibility="collapsed")
 
