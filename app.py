@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
+import joblib
 
 st.set_page_config(
     page_title="StokAI Analytics Dashboard",
@@ -129,8 +130,26 @@ def calc_risk(stock, daily_sales, lead_time, rop, expiry, promo=False):
     eff_sales = daily_sales * (1.35 if promo else 1.0)
     days_left = stock / eff_sales if eff_sales > 0 else 99.0
     gap = rop - stock
-    raw = (lead_time - days_left) * 1.6 + (gap / max(rop, 1)) * 2.5 + (0.6 if expiry <= 3 else 0.0)
-    prob = int(round(max(2, min(99, 100.0 / (1.0 + np.exp(-raw))))))
+    prob = None
+    if ML_MODEL is not None:
+        try:
+            input_df = pd.DataFrame([{
+                "Opening_Inventory_Units": stock,
+                "Effective_Demand_Units": eff_sales,
+                "Baseline_Demand_Units": daily_sales,
+                "Days_To_Expiry": expiry,
+                "stock_lag_1": stock,
+            }])
+            # Align columns if the model remembers its exact training feature names
+            if hasattr(ML_MODEL, "feature_names_in_"):
+                input_df = input_df.reindex(columns=ML_MODEL.feature_names_in_, fill_value=0)
+            prob = int(round(float(ML_MODEL.predict_proba(input_df)[0][1]) * 100))
+        except Exception:
+            prob = None
+
+    if prob is None:
+        raw = (lead_time - days_left) * 1.6 + (gap / max(rop, 1)) * 2.5 + (0.6 if expiry <= 3 else 0.0)
+        prob = int(round(max(2, min(99, 100.0 / (1.0 + np.exp(-raw))))))
     reorder = max(0, int(round(rop + eff_sales * lead_time * 2 - stock)))
     if prob >= 70:
         level, color, cls = "HIGH RISK", "#ef4444", "high"
@@ -183,7 +202,14 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 import os
+@st.cache_resource
+def load_ml_model():
+    path = "models/xgboost_clean.pkl"
+    if os.path.exists(path):
+        return joblib.load(path)
+    return None
 
+ML_MODEL = load_ml_model()
 @st.cache_data
 def load_items_from_df(raw_df):
     if "Store_ID" in raw_df.columns:
