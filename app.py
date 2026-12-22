@@ -1,11 +1,10 @@
-import json
 import os
 import streamlit as st
+import joblib
 import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
-import xgboost as xgb
 
 st.set_page_config(
     page_title="StokAI — Stockout Risk Dashboard",
@@ -125,8 +124,8 @@ TEXT = {
         "upload_label": "inventory_management.csv dosyasını yükleyin",
         "upload_ok": "Yüklenen dosyadan {n:,} satır okundu",
         "repo_ok": "Depodan {n:,} satır yüklendi",
-        "sample_info": "12 örnek ürün kullanılıyor. Tüm ürünler için CSV dosyanızı yükleyin.",
-        "model_ok": "Model aktif: XGBoost JSON",
+        "sample_info": "Veri bulunamadı. inventory_management.csv dosyasını yükleyin.",
+        "model_ok": "Model aktif: XGBoost (Temiz) pipeline",
         "model_warn": "Yedek risk formülü aktif (JSON model dosyaları eksik veya yüklenemedi).",
         "selector_title": "**ÜRÜN SEÇİCİ**",
         "item_count": "{n} ürün",
@@ -257,8 +256,8 @@ TEXT = {
         "upload_label": "Upload inventory_management.csv",
         "upload_ok": "Loaded {n:,} rows from uploaded file",
         "repo_ok": "Loaded {n:,} rows from repository",
-        "sample_info": "Using 12 sample products. Upload your CSV for all products.",
-        "model_ok": "Model active: XGBoost JSON",
+        "sample_info": "No data found. Upload inventory_management.csv.",
+        "model_ok": "Model active: XGBoost (Clean) pipeline",
         "model_warn": "Fallback risk formula active (JSON model artifacts missing or failed to load).",
         "selector_title": "**PRODUCT SELECTOR**",
         "item_count": "{n} items",
@@ -396,29 +395,9 @@ with top_lang_col:
 lang = "en" if lang_choice == "English" else "tr"
 T = TEXT[lang]
 
-# --- Varsayılan 12 Örnek Süpermarket Ürünü ---
-DEFAULT_ITEMS = [
-    {"id": "PROD_057", "store": "STORE_01", "name": "Tam Yağlı Süt 1L", "category": "Süt Ürünleri", "stock": 38, "daily_sales": 28, "lead_time": 3, "rop": 95, "expiry": 4},
-    {"id": "PROD_038", "store": "STORE_01", "name": "Süzme Yoğurt 500g", "category": "Süt Ürünleri", "stock": 62, "daily_sales": 26, "lead_time": 3, "rop": 85, "expiry": 7},
-    {"id": "PROD_041", "store": "STORE_01", "name": "Eski Kaşar Peyniri 400g", "category": "Süt Ürünleri", "stock": 120, "daily_sales": 12, "lead_time": 4, "rop": 60, "expiry": 25},
-    {"id": "PROD_009", "store": "STORE_01", "name": "Tam Buğday Ekmeği", "category": "Fırın", "stock": 22, "daily_sales": 24, "lead_time": 2, "rop": 65, "expiry": 2},
-    {"id": "PROD_012", "store": "STORE_01", "name": "Tereyağlı Kruvasan 4'lü", "category": "Fırın", "stock": 50, "daily_sales": 10, "lead_time": 2, "rop": 30, "expiry": 3},
-    {"id": "PROD_071", "store": "STORE_01", "name": "Basmati Pirinç 2kg", "category": "Tahıl ve Makarna", "stock": 190, "daily_sales": 15, "lead_time": 5, "rop": 90, "expiry": 180},
-    {"id": "PROD_063", "store": "STORE_01", "name": "Spagetti No.5 500g", "category": "Tahıl ve Makarna", "stock": 135, "daily_sales": 22, "lead_time": 4, "rop": 100, "expiry": 200},
-    {"id": "PROD_082", "store": "STORE_01", "name": "Maden Suyu 6'lı", "category": "İçecek", "stock": 44, "daily_sales": 20, "lead_time": 3, "rop": 70, "expiry": 90},
-    {"id": "PROD_089", "store": "STORE_01", "name": "Portakal Suyu 1L", "category": "İçecek", "stock": 80, "daily_sales": 18, "lead_time": 3, "rop": 65, "expiry": 14},
-    {"id": "PROD_069", "store": "STORE_01", "name": "Sızma Zeytinyağı 1L", "category": "Kiler", "stock": 18, "daily_sales": 10, "lead_time": 4, "rop": 45, "expiry": 240},
-    {"id": "PROD_095", "store": "STORE_01", "name": "Organik Bal 500g", "category": "Kiler", "stock": 95, "daily_sales": 8, "lead_time": 5, "rop": 40, "expiry": 365},
-    {"id": "PROD_104", "store": "STORE_01", "name": "Dondurulmuş Orman Meyveleri 500g", "category": "Dondurulmuş", "stock": 32, "daily_sales": 14, "lead_time": 3, "rop": 55, "expiry": 120},
-]
-
 def localize_item(item):
     out = dict(item)
-    out["raw_id"] = item["id"]
-    out["raw_store"] = item.get("store", "STORE_01")
-    out["raw_category"] = item["category"]
-    out["name"] = T["default_names"].get(item["id"], item["name"])
-    out["category"] = T["cat_map"].get(item["category"], item["category"])
+    out["category"] = item["category"].title()
     return out
 
 def get_classification_df():
@@ -467,132 +446,50 @@ def get_feature_after_df():
         {f: "Days_To_Expiry", i: 0.004},
     ])
 
-MODEL_DIR = "models"
-BOOSTER_PATH = os.path.join(MODEL_DIR, "xgboost_clean.json")
-META_PATH = os.path.join(MODEL_DIR, "xgboost_clean_meta.json")
-SPEC_PATH = os.path.join(MODEL_DIR, "xgboost_prep_spec.json")
+MODEL_PATH = os.path.join("models", "xgboost_clean.pkl")
 
 @st.cache_resource
-def load_xgb_artifacts():
-    if not (os.path.exists(BOOSTER_PATH) and os.path.exists(META_PATH) and os.path.exists(SPEC_PATH)):
-        return None, None, None, "Missing JSON artifacts"
-    try:
-        booster = xgb.Booster()
-        booster.load_model(BOOSTER_PATH)
-        with open(META_PATH, "r", encoding="utf-8") as f:
-            meta = json.load(f)
-        with open(SPEC_PATH, "r", encoding="utf-8") as f:
-            spec = json.load(f)
-        return booster, meta, spec, None
-    except Exception as e:
-        return None, None, None, str(e)
+def load_model():
+    return joblib.load(MODEL_PATH)  # full pipeline: scaler + one-hot + XGBoost
 
-XGB_BOOSTER, XGB_META, XGB_SPEC, XGB_ERR = load_xgb_artifacts()
+try:
+    MODEL = load_model()
+except Exception as e:
+    st.error(f"Model could not be loaded ({MODEL_PATH}): {e}")
+    st.stop()
 
-def _build_model_row(stock, daily_sales, lead_time, rop, expiry, promo=False, extra=None):
-    eff_sales = daily_sales * (1.35 if promo else 1.0)
-    base_row = {
-        "Product_ID": "PROD_057",
-        "Category": "Dairy",
-        "Is_Perishable": int(expiry < 999),
-        "Expiry_Applicable": int(expiry < 999),
-        "Base_Price_USD": 0.0,
-        "Cost_Price_USD": 0.0,
-        "Standard_Shelf_Life_Days": expiry,
-        "Store_ID": "STORE_01",
-        "Day_Of_Week": 0,
-        "Is_Weekend": 0,
-        "Is_Holiday": 0,
-        "Promotion_Active": int(bool(promo)),
-        "Opening_Inventory_Units": stock,
-        "Days_To_Expiry": expiry,
-        "Expiration_Risk_Score": 0.0,
-        "Baseline_Demand_Units": daily_sales,
-        "Applied_Discount_Percent": 0.0,
-        "Received_Inventory_Units": 0.0,
-        "Near_Expiry_Units": 0.0,
-        "Expiring_Today_Units": 1.0 if expiry <= 0 else 0.0,
-        "Reorder_Quantity_Units": rop,
-        "Delivery_Lead_Time_Days": lead_time,
-        "Effective_Demand_Units": eff_sales,
-        "sales_lag_1": daily_sales,
-        "sales_lag_7": daily_sales,
-        "sales_roll_mean_7": daily_sales,
-        "sales_roll_std_7": 0.0,
-        "stock_lag_1": stock,
-        "stockout_lag_1": 0,
-        "day_of_week": 0,
-        "is_weekend": 0,
-        "month": 1,
-    }
-    if extra:
-        for k, v in extra.items():
-            if k in base_row and v is not None:
-                base_row[k] = v
+def predict_probs(rows):
+    X = pd.DataFrame(rows)[list(MODEL.feature_names_in_)]
+    for c in ["Product_ID", "Category", "Store_ID", "Day_Of_Week"]:
+        X[c] = X[c].astype(str)
+    return [int(round(float(p) * 100)) for p in MODEL.predict_proba(X)[:, 1]]
 
-    cols = (XGB_META or {}).get("feature_names_in") or list(base_row.keys())
-    return pd.DataFrame([{c: base_row.get(c, 0) for c in cols}])
-
-def _predict_booster_prob(raw_df):
-    if XGB_BOOSTER is None or XGB_SPEC is None:
-        return None
-    out_cols = XGB_SPEC.get("output_feature_names")
-    if not out_cols:
-        return None
-
-    encoded = pd.DataFrame(0.0, index=raw_df.index, columns=out_cols)
-    for tr in XGB_SPEC.get("transformers", []):
-        cols = tr.get("columns", [])
-        cats_list = tr.get("categories") or []
-
-        for col in cols:
-            if col not in raw_df.columns:
-                continue
-            val = pd.to_numeric(raw_df[col], errors="coerce").fillna(0.0).to_numpy(dtype=float)
-            for prefix in ("num__", "remainder__", "passthrough__"):
-                target = f"{prefix}{col}"
-                if target in encoded.columns:
-                    encoded[target] = val
-
-        if cats_list:
-            for col, cats in zip(cols, cats_list):
-                if col not in raw_df.columns:
-                    continue
-                s = raw_df[col].astype(str)
-                for cat in cats:
-                    target = f"cat__{col}_{cat}"
-                    if target in encoded.columns:
-                        encoded[target] = (s == str(cat)).astype(float).to_numpy()
-
-    dmat = xgb.DMatrix(encoded.to_numpy(dtype=float), feature_names=out_cols)
-    pred = float(XGB_BOOSTER.predict(dmat)[0])
-    return max(0.0, min(1.0, pred))
-
-def calc_risk(stock, daily_sales, lead_time, rop, expiry, promo=False, extra=None):
-    eff_sales = daily_sales * (1.35 if promo else 1.0)
-    days_left = stock / eff_sales if eff_sales > 0 else 99.0
-    gap = rop - stock
-    prob = None
-
-    try:
-        raw_df = _build_model_row(stock, daily_sales, lead_time, rop, expiry, promo=promo, extra=extra)
-        p_model = _predict_booster_prob(raw_df)
-        if p_model is not None:
-            prob = int(round(p_model * 100))
-    except Exception:
-        prob = None
-
-    if prob is None:
-        raw = (lead_time - days_left) * 1.6 + (gap / max(rop, 1)) * 2.5 + (0.6 if expiry <= 3 else 0.0)
-        prob = int(round(max(2, min(99, 100.0 / (1.0 + np.exp(-raw))))))
-    reorder = max(0, int(round(rop + eff_sales * lead_time * 2 - stock)))
+def classify(prob):
     if prob >= 70:
-        level, color, cls = T["risk_high"], "#ef4444", "high"
-    elif prob >= 35:
-        level, color, cls = T["risk_med"], "#f59e0b", "med"
-    else:
-        level, color, cls = T["risk_low"], "#10b981", "low"
-    return prob, round(days_left, 1), reorder, level, color, cls, eff_sales
+        return T["risk_high"], "#ef4444", "high"
+    if prob >= 35:
+        return T["risk_med"], "#f59e0b", "med"
+    return T["risk_low"], "#10b981", "low"
+
+def calc_risk(item, stock, daily_sales, lead_time, rop, expiry, promo):
+    row = dict(item["features"])
+    # Override the real data only when the user actually moves a control
+    for key, col, val in [("stock", "Opening_Inventory_Units", stock),
+                          ("daily_sales", "Effective_Demand_Units", daily_sales),
+                          ("lead_time", "Delivery_Lead_Time_Days", lead_time),
+                          ("expiry", "Days_To_Expiry", expiry)]:
+        if val != item[key]:
+            row[col] = val
+    demand = row["Effective_Demand_Units"]
+    if promo != item["promo"]:
+        row["Promotion_Active"] = int(promo)
+        if promo:
+            demand *= 1.35
+            row["Effective_Demand_Units"] = demand
+    prob = predict_probs([row])[0]
+    days_left = round(stock / demand, 1) if demand > 0 else 99.0
+    reorder = max(0, int(round(rop + demand * lead_time * 2 - stock)))
+    return (prob, days_left, reorder, *classify(prob), demand)
 
 def gauge_svg(prob, color, level):
     r = 52
@@ -636,39 +533,42 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-if XGB_BOOSTER is not None:
-    st.caption(T["model_ok"])
-else:
-    st.caption(T["model_warn"])
+st.caption(T["model_ok"])
 
 @st.cache_data
 def load_items_from_df(raw_df):
-    if "Store_ID" in raw_df.columns:
-        grouped = raw_df.groupby(["Store_ID", "Product_Name"], as_index=False).last()
-    else:
-        grouped = raw_df.groupby("Product_Name", as_index=False).last()
-    def safe_num(row, cols, default, min_val=0):
-        for col in cols:
-            if col in row.index:
-                val = pd.to_numeric(row.get(col, default), errors="coerce")
-                if not pd.isna(val):
-                    return int(max(min_val, round(float(val))))
-        return default
+    # Same feature engineering as the training notebook
+    df = raw_df.copy()
+    df["Date"] = pd.to_datetime(df["Date"], format="mixed")
+    keys = ["Store_ID", "Product_ID"]
+    df = df.sort_values(keys + ["Date"])
+    grp = df.groupby(keys)
+    df["sales_lag_1"] = grp["Actual_Sales_Units"].shift(1)
+    df["sales_lag_7"] = grp["Actual_Sales_Units"].shift(7)
+    df["sales_roll_mean_7"] = grp["Actual_Sales_Units"].transform(lambda x: x.shift(1).rolling(7).mean())
+    df["sales_roll_std_7"] = grp["Actual_Sales_Units"].transform(lambda x: x.shift(1).rolling(7).std())
+    df["stock_lag_1"] = grp["Closing_Inventory_Units"].shift(1)
+    df["stockout_lag_1"] = grp["Out_Of_Stock_Flag"].shift(1)
+    df["day_of_week"] = df["Date"].dt.dayofweek
+    df["is_weekend"] = df["day_of_week"].isin([5, 6]).astype(int)
+    df["month"] = df["Date"].dt.month
+    latest = df.dropna().groupby(keys).tail(1)
 
-    loaded = []
-    for idx, r in grouped.iterrows():
-        loaded.append({
-            "id": str(r.get("Product_ID", f"PROD_{idx}")),
-            "store": str(r.get("Store_ID", "STORE_01")),
-            "name": str(r.get("Product_Name", f"Ürün {idx}")),
-            "category": str(r.get("Category", "Genel")),
-            "stock": safe_num(r, ["Opening_Inventory_Units"], 40, 0),
-            "daily_sales": safe_num(r, ["Effective_Demand_Units", "Baseline_Demand_Units"], 20, 1),
-            "lead_time": safe_num(r, ["Delivery_Lead_Time_Days", "Lead_Time_Days"], 3, 1),
-            "rop": safe_num(r, ["Reorder_Quantity_Units", "Reorder_Point"], 70, 10),
-            "expiry": safe_num(r, ["Days_To_Expiry"], 7, 1),
+    items = []
+    for r in latest.to_dict("records"):
+        lead = int(round(r["Delivery_Lead_Time_Days"]))
+        sales = int(round(r["Effective_Demand_Units"]))
+        items.append({
+            "id": str(r["Product_ID"]), "store": str(r["Store_ID"]),
+            "name": str(r["Product_Name"]), "category": str(r["Category"]),
+            "stock": int(round(r["Opening_Inventory_Units"])),
+            "daily_sales": sales, "lead_time": lead,
+            "rop": int(round(r["Effective_Demand_Units"] * lead)),
+            "expiry": int(round(r["Days_To_Expiry"])),
+            "promo": bool(r["Promotion_Active"]),
+            "features": r,
         })
-    return loaded
+    return items
 
 with st.sidebar:
     st.header(T["sidebar_header"])
@@ -682,14 +582,21 @@ with st.sidebar:
         st.success(T["repo_ok"].format(n=len(raw_df)))
         RAW_ITEMS = load_items_from_df(raw_df)
     else:
-        RAW_ITEMS = DEFAULT_ITEMS
+        RAW_ITEMS = []
         st.info(T["sample_info"])
+
+if not RAW_ITEMS:
+    st.warning(T["sample_info"])
+    uploaded_main = st.file_uploader(T["upload_label"], type=["csv"], key="main_upload")
+    if uploaded_main is None:
+        st.stop()
+    RAW_ITEMS = load_items_from_df(pd.read_csv(uploaded_main))
 
 ITEMS = [localize_item(i) for i in RAW_ITEMS]
 
 # --- Oturum Durumu ---
 if "selected_item_id" not in st.session_state:
-    st.session_state.selected_item_id = ITEMS[0]["id"]
+    st.session_state.selected_item_id = (ITEMS[0]["store"], ITEMS[0]["id"])
 
 # --- 4 Sekmeli Menü ---
 tab1, tab2, tab3, tab4 = st.tabs(T["tabs"])
@@ -720,29 +627,23 @@ with tab1:
             if not filtered:
                 st.info(T["no_match"])
             else:
-                for item in filtered:
-                    extra = {
-                        "Product_ID": item.get("raw_id", item["id"]),
-                        "Store_ID": item.get("raw_store", item.get("store", "STORE_01")),
-                        "Category": item.get("raw_category", item["category"]),
-                    }
-                    p, _, _, _, _, r_cls, _ = calc_risk(
-                        item["stock"], item["daily_sales"], item["lead_time"], item["rop"], item["expiry"], extra=extra
-                    )
+                list_probs = predict_probs([i["features"] for i in filtered])
+                for item, p in zip(filtered, list_probs):
+                    r_cls = classify(p)[2]
                     tag = T["tag_high"] if r_cls == "high" else (T["tag_med"] if r_cls == "med" else T["tag_low"])
-                    is_sel = st.session_state.selected_item_id == item["id"]
-                    label = f"{'▶ ' if is_sel else ''}{item['name']}  ·  {tag} ({item['stock']} {T['unit_short']})"
+                    is_sel = st.session_state.selected_item_id == (item["store"], item["id"])
+                    label = f"{'▶ ' if is_sel else ''}{item['name']}  ·  {item['store']}  ·  {tag} ({item['stock']} {T['unit_short']})"
                     if st.button(
                         label,
                         key=f"btn_{item.get('store', 'S1')}_{item['id']}_{item['name']}",
                         use_container_width=True,
                         type="primary" if is_sel else "secondary",
                     ):
-                        st.session_state.selected_item_id = item["id"]
+                        st.session_state.selected_item_id = (item["store"], item["id"])
                         st.rerun()
 
     current = next(
-        (i for i in filtered if i["id"] == st.session_state.selected_item_id),
+        (i for i in filtered if (i["store"], i["id"]) == st.session_state.selected_item_id),
         filtered[0] if filtered else ITEMS[0],
     )
 
@@ -753,15 +654,10 @@ with tab1:
         s_lead = st.session_state.get(f"lead_{c_sliders_key}", current["lead_time"])
         s_rop = st.session_state.get(f"rop_{c_sliders_key}", current["rop"])
         s_exp = st.session_state.get(f"exp_{c_sliders_key}", current["expiry"])
-        s_promo = st.session_state.get(f"promo_{c_sliders_key}", False)
+        s_promo = st.session_state.get(f"promo_{c_sliders_key}", current["promo"])
 
-        current_extra = {
-            "Product_ID": current.get("raw_id", current["id"]),
-            "Store_ID": current.get("raw_store", current.get("store", "STORE_01")),
-            "Category": current.get("raw_category", current["category"]),
-        }
         prob, days_left, reorder, level, color, cls, eff_sales = calc_risk(
-            s_stock, s_sales, s_lead, s_rop, s_exp, s_promo, extra=current_extra
+            current, s_stock, s_sales, s_lead, s_rop, s_exp, s_promo
         )
 
         # Üst Risk Kartı
@@ -792,12 +688,12 @@ with tab1:
             with st.container(border=True):
                 st.markdown(T["sim_title"])
                 st.caption(T["sim_sub"])
-                st.slider(T["sl_stock"], 0, 250, current["stock"], key=f"stock_{c_sliders_key}")
-                st.slider(T["sl_sales"], 1, 80, current["daily_sales"], key=f"sales_{c_sliders_key}")
-                st.slider(T["sl_lead"], 1, 14, current["lead_time"], key=f"lead_{c_sliders_key}")
-                st.slider(T["sl_rop"], 10, 200, current["rop"], key=f"rop_{c_sliders_key}")
-                st.slider(T["sl_exp"], 1, 365, current["expiry"], key=f"exp_{c_sliders_key}")
-                st.toggle(T["tg_promo"], value=False, key=f"promo_{c_sliders_key}")
+                st.slider(T["sl_stock"], min(0, current["stock"]), max(250, current["stock"]), current["stock"], key=f"stock_{c_sliders_key}")
+                st.slider(T["sl_sales"], min(0, current["daily_sales"]), max(80, current["daily_sales"]), current["daily_sales"], key=f"sales_{c_sliders_key}")
+                st.slider(T["sl_lead"], min(0, current["lead_time"]), max(14, current["lead_time"]), current["lead_time"], key=f"lead_{c_sliders_key}")
+                st.slider(T["sl_rop"], min(0, current["rop"]), max(200, current["rop"]), current["rop"], key=f"rop_{c_sliders_key}")
+                st.slider(T["sl_exp"], min(0, current["expiry"]), max(365, current["expiry"]), current["expiry"], key=f"exp_{c_sliders_key}")
+                st.toggle(T["tg_promo"], value=current["promo"], key=f"promo_{c_sliders_key}")
 
         with ch_col:
             with st.container(border=True):
