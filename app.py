@@ -538,16 +538,22 @@ st.markdown(f"""
 @st.cache_resource
 def load_ml_model():
     path = "models/xgboost_clean.pkl"
-    if os.path.exists(path):
-        try:
-            return joblib.load(path)
-        except Exception as e:
-            st.sidebar.warning(T["model_warn"].format(err=e))
-            return None
-    return None
+    if not os.path.exists(path):
+        return None
+    try:
+        return joblib.load(path)
+    except Exception as e:
+        st.session_state["ml_model_error"] = str(e)
+        return None
+   
 
 ML_MODEL = load_ml_model()
-
+if ML_MODEL is None and "ml_model_error" in st.session_state:
+    st.caption(
+        "Fallback risk formula active (model pickle incompatible with current scikit-learn runtime)."
+        if lang == "en"
+        else "Yedek risk formülü aktif (model dosyası mevcut scikit-learn sürümüyle uyumsuz)."
+    )
 @st.cache_data
 def load_items_from_df(raw_df):
     if "Store_ID" in raw_df.columns:
