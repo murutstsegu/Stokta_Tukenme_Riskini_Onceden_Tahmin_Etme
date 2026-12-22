@@ -1,6 +1,14 @@
 import os
 import streamlit as st
 import joblib
+import collections
+import sklearn.compose._column_transformer as _ct
+
+# The model was saved with scikit-learn 1.6.1; newer versions lack this class
+if not hasattr(_ct, "_RemainderColsList"):
+    class _RemainderColsList(collections.UserList):
+        pass
+    _ct._RemainderColsList = _RemainderColsList
 import pandas as pd
 import numpy as np
 import plotly.express as px
