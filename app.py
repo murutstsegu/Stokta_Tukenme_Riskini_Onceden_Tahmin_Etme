@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import joblib
 
 st.set_page_config(
-    page_title="Stokta Tükenme Riski Tahmin Paneli",
+    page_title="StokAI — Stockout Risk Dashboard",
     page_icon="📦",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -72,10 +72,328 @@ st.markdown("""
     div.stButton > button {
         border-radius: 10px; font-weight: 600; border: 1px solid #e2e8f0;
     }
+    /* Üst sağ köşe Türkçe / English hap anahtar */
+    div[data-testid="stSegmentedControl"] {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: 10px;
+    }
+    div[data-testid="stSegmentedControl"] [role="radiogroup"] {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        padding: 2px;
+        overflow: hidden;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    div[data-testid="stSegmentedControl"] button {
+        border: none !important;
+        border-radius: 999px !important;
+        padding: 5px 16px !important;
+        font-weight: 600 !important;
+        font-size: 13px !important;
+        color: #0f3d4c !important;
+        background: transparent !important;
+    }
+    div[data-testid="stSegmentedControl"] button[aria-pressed="true"],
+    div[data-testid="stSegmentedControl"] button[kind="segmented_controlActive"] {
+        background: #0d475a !important;
+        color: #ffffff !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
-# --- Varsayılan 12 Örnek Süpermarket Ürünü (CSV yüklenene kadar kullanılır) ---
+# --- Dil Sözlüğü (Türkçe / English) ---
+TEXT = {
+    "tr": {
+        "brand_title": "Stokta Tükenme Riski Tahmin Paneli",
+        "brand_sub": "XGBoost (Temiz) Stokta Tükenme Riski ve Talep Tahmini",
+        "pill_dataset": "Veri Seti:",
+        "pill_dataset_val": "100 Bin Satır",
+        "pill_model": "En İyi Model:",
+        "pill_model_val": "XGBoost F1 0.9859",
+        "pill_roc": "ROC-AUC:",
+        "pill_roc_val": "1.0000",
+        "tabs": [
+            "1. Ürün Risk Tahmini",
+            "2. Model Karşılaştırması",
+            "3. Veri Seti ve Sızıntı",
+            "4. Sistem Genel Bakış",
+        ],
+        "sidebar_header": "Tam Veri Setini Yükle",
+        "upload_label": "inventory_management.csv dosyasını yükleyin",
+        "upload_ok": "Yüklenen dosyadan {n:,} satır okundu",
+        "repo_ok": "Depodan {n:,} satır yüklendi",
+        "sample_info": "12 örnek ürün kullanılıyor. Tüm ürünler için CSV dosyanızı yükleyin.",
+        "model_warn": "Model yüklenemedi (sürüm farkı): {err}",
+        "selector_title": "**ÜRÜN SEÇİCİ**",
+        "item_count": "{n} ürün",
+        "search_ph": "Ürün adı ara...",
+        "all_stores": "Tüm Mağazalar",
+        "all_cats": "Tümü",
+        "no_match": "Eşleşen ürün bulunamadı.",
+        "tag_high": "YÜKSEK",
+        "tag_med": "ORTA",
+        "tag_low": "DÜŞÜK",
+        "unit_short": "ad.",
+        "risk_high": "YÜKSEK RİSK",
+        "risk_med": "ORTA RİSK",
+        "risk_low": "DÜŞÜK RİSK",
+        "gauge_sub": "TÜKENME RİSKİ",
+        "days_left": "Tükenmeye Kalan Süre",
+        "days_unit": "{n} gün",
+        "order_qty": "Önerilen Sipariş",
+        "order_unit": "{n} adet",
+        "expiry_lbl": "Son Kullanma Süresi",
+        "alert_high": "⚠️ <strong>Acil:</strong> Stok {days} gün içinde tükenecek ({lead} günlük tedarik süresinden önce). Hemen <strong>{qty} adet</strong> sipariş verin.",
+        "alert_med": "⚠️ <strong>İzle:</strong> Stok yeniden sipariş noktasına ({rop} adet) yaklaşıyor. Yakın zamanda <strong>{qty} adet</strong> ikmal planlayın.",
+        "alert_low": "✅ <strong>Sağlıklı Stok:</strong> Envanter {days} günlük talebi güvenle karşılıyor ({lead} günlük tedarik süresinin üzerinde).",
+        "sim_title": "**Canlı Envanter Ayarları**",
+        "sim_sub": "Stokta tükenme riskini simüle etmek için değişkenleri ayarlayın",
+        "sl_stock": "Mevcut Stok (adet)",
+        "sl_sales": "Ortalama Günlük Satış (/gün)",
+        "sl_lead": "Tedarik Süresi (gün)",
+        "sl_rop": "Yeniden Sipariş Noktası (ROP)",
+        "sl_exp": "Son Kullanma Süresine Kalan (gün)",
+        "tg_promo": "Aktif Kampanya (+%35 talep artışı)",
+        "chart_title": "**7 Günlük Tahmini Stok Seviyesi**",
+        "chart_sub": "Tahmini envanter erimesi ve yeniden sipariş noktası",
+        "days_axis": ["Bugün", "1. Gün", "2. Gün", "3. Gün", "4. Gün", "5. Gün", "6. Gün", "7. Gün"],
+        "proj_name": "Tahmini Stok",
+        "rop_name": "Yeniden Sipariş Noktası",
+        "cls_title": "Sınıflandırma Modelleri (Veri Sızıntısından Arındırılmış)",
+        "reg_title": "Talep Tahmini Modelleri (Regresyon)",
+        "metric_var": "Metrik",
+        "score_var": "Skor",
+        "cls_cols": {
+            "Model": "Model",
+            "Accuracy": "Doğruluk (Accuracy)",
+            "Precision": "Kesinlik (Precision)",
+            "Recall": "Duyarlılık (Recall)",
+            "F1": "F1-Skoru",
+            "ROC": "ROC-AUC",
+            "Time": "Süre (sn)",
+        },
+        "cls_models": {
+            "xgb": "XGBoost (Temiz)",
+            "lr": "Lojistik Regresyon (Temiz)",
+            "dt": "Karar Ağacı (Temiz)",
+            "rf": "Rastgele Orman (Temiz)",
+        },
+        "reg_cols": {
+            "Model": "Model",
+            "MAE": "MAE",
+            "RMSE": "RMSE",
+            "R2": "R²",
+            "Time": "Süre (sn)",
+        },
+        "reg_models": {
+            "rf": "Random Forest Regressor",
+            "xgb": "XGBoost Regressor",
+            "ridge": "Ridge Regression",
+        },
+        "leak_warn": (
+            "**Veri Sızıntısı Giderildi:** `Active_Batch_Count` (~%63 önem), `Record_ID`, `Batch_ID` "
+            "ve `Product_Name` sütunları çıkarılarak XGBoost modelinin gerçek operasyonel özellikleri öğrenmesi sağlandı "
+            "(`Opening_Inventory_Units`, `Effective_Demand_Units`, `Baseline_Demand_Units` ve `stock_lag_1`)."
+        ),
+        "before_title": "Sızıntı Temizliği Öncesi",
+        "after_title": "Sızıntı Temizliği Sonrası (Temiz)",
+        "feat_col": "Özellik",
+        "imp_col": "Önem",
+        "type_col": "Tür",
+        "leak_type": "Veri Sızıntısı",
+        "valid_type": "Geçerli",
+        "arch_title": "Uçtan Uca Makine Öğrenmesi Akış Mimarisi",
+        "steps": [
+            ("1. Veri Kaynağı", "100.000 satırlık sentetik Süpermarket Envanter ve Talep CSV veri seti"),
+            ("2. Temizlik ve Sızıntı", "Active_Batch_Count, Record_ID, Batch_ID ve Product_Name çıkarıldı"),
+            ("3. Özellik Mühendisliği", "1/7 günlük gecikmeler, hareketli ortalamalar, kronolojik %80/%20 ayrım"),
+            ("4. Model Eğitimi", "XGBoost (Temiz): F1 = 0.9859, ROC-AUC = 1.0000"),
+            ("5. StokAI Paneli", "Etkileşimli risk göstergesi, kaydırıcılar ve 7 günlük stok tahmini"),
+        ],
+        "cat_map": {
+            "Süt Ürünleri": "Süt Ürünleri",
+            "Fırın": "Fırın",
+            "Tahıl ve Makarna": "Tahıl ve Makarna",
+            "İçecek": "İçecek",
+            "Kiler": "Kiler",
+            "Dondurulmuş": "Dondurulmuş",
+            "Genel": "Genel",
+        },
+        "default_names": {
+            "PROD_057": "Tam Yağlı Süt 1L",
+            "PROD_038": "Süzme Yoğurt 500g",
+            "PROD_041": "Eski Kaşar Peyniri 400g",
+            "PROD_009": "Tam Buğday Ekmeği",
+            "PROD_012": "Tereyağlı Kruvasan 4'lü",
+            "PROD_071": "Basmati Pirinç 2kg",
+            "PROD_063": "Spagetti No.5 500g",
+            "PROD_082": "Maden Suyu 6'lı",
+            "PROD_089": "Portakal Suyu 1L",
+            "PROD_069": "Sızma Zeytinyağı 1L",
+            "PROD_095": "Organik Bal 500g",
+            "PROD_104": "Dondurulmuş Orman Meyveleri 500g",
+        },
+    },
+    "en": {
+        "brand_title": "Stockout Risk Prediction Dashboard",
+        "brand_sub": "XGBoost (Clean) Stockout Risk & Demand Forecasting",
+        "pill_dataset": "Dataset:",
+        "pill_dataset_val": "100K Rows",
+        "pill_model": "Best Model:",
+        "pill_model_val": "XGBoost F1 0.9859",
+        "pill_roc": "ROC-AUC:",
+        "pill_roc_val": "1.0000",
+        "tabs": [
+            "1. Product Risk Prediction",
+            "2. Model Comparison",
+            "3. Dataset & Leakage",
+            "4. System Overview",
+        ],
+        "sidebar_header": "Upload Full Dataset",
+        "upload_label": "Upload inventory_management.csv",
+        "upload_ok": "Loaded {n:,} rows from uploaded file",
+        "repo_ok": "Loaded {n:,} rows from repository",
+        "sample_info": "Using 12 sample products. Upload your CSV for all products.",
+        "model_warn": "Model could not be loaded (version mismatch): {err}",
+        "selector_title": "**PRODUCT SELECTOR**",
+        "item_count": "{n} items",
+        "search_ph": "Search product name...",
+        "all_stores": "All Stores",
+        "all_cats": "All",
+        "no_match": "No matching products found.",
+        "tag_high": "HIGH",
+        "tag_med": "MED",
+        "tag_low": "LOW",
+        "unit_short": "u.",
+        "risk_high": "HIGH RISK",
+        "risk_med": "MEDIUM RISK",
+        "risk_low": "LOW RISK",
+        "gauge_sub": "STOCKOUT RISK",
+        "days_left": "Days Until Stockout",
+        "days_unit": "{n} days",
+        "order_qty": "Recommended Order",
+        "order_unit": "{n} units",
+        "expiry_lbl": "Shelf Life Remaining",
+        "alert_high": "⚠️ <strong>Urgent:</strong> Stock will run out in {days} days (before the {lead}-day lead time). Reorder <strong>{qty} units</strong> immediately.",
+        "alert_med": "⚠️ <strong>Monitor:</strong> Stock is approaching the reorder point ({rop} units). Plan a <strong>{qty}-unit</strong> replenishment soon.",
+        "alert_low": "✅ <strong>Healthy Stock:</strong> Inventory safely covers {days} days of demand (above the {lead}-day lead time).",
+        "sim_title": "**Live Inventory Controls**",
+        "sim_sub": "Adjust variables to simulate stockout risk",
+        "sl_stock": "Current Stock (units)",
+        "sl_sales": "Avg. Daily Sales (/day)",
+        "sl_lead": "Lead Time (days)",
+        "sl_rop": "Reorder Point (ROP)",
+        "sl_exp": "Days to Expiry",
+        "tg_promo": "Active Promotion (+35% demand)",
+        "chart_title": "**7-Day Projected Stock Level**",
+        "chart_sub": "Projected inventory depletion and reorder point",
+        "days_axis": ["Today", "Day 1", "Day 2", "Day 3", "Day 4", "Day 5", "Day 6", "Day 7"],
+        "proj_name": "Projected Stock",
+        "rop_name": "Reorder Point",
+        "cls_title": "Classification Models (Leakage-Free)",
+        "reg_title": "Demand Forecasting Models (Regression)",
+        "metric_var": "Metric",
+        "score_var": "Score",
+        "cls_cols": {
+            "Model": "Model",
+            "Accuracy": "Accuracy",
+            "Precision": "Precision",
+            "Recall": "Recall",
+            "F1": "F1-Score",
+            "ROC": "ROC-AUC",
+            "Time": "Time (s)",
+        },
+        "cls_models": {
+            "xgb": "XGBoost (Clean)",
+            "lr": "Logistic Regression (Clean)",
+            "dt": "Decision Tree (Clean)",
+            "rf": "Random Forest (Clean)",
+        },
+        "reg_cols": {
+            "Model": "Model",
+            "MAE": "MAE",
+            "RMSE": "RMSE",
+            "R2": "R²",
+            "Time": "Time (s)",
+        },
+        "reg_models": {
+            "rf": "Random Forest Regressor",
+            "xgb": "XGBoost Regressor",
+            "ridge": "Ridge Regression",
+        },
+        "leak_warn": (
+            "**Data Leakage Removed:** Dropping `Active_Batch_Count` (~63% importance), `Record_ID`, `Batch_ID`, "
+            "and `Product_Name` forced XGBoost to learn real operational signals "
+            "(`Opening_Inventory_Units`, `Effective_Demand_Units`, `Baseline_Demand_Units`, and `stock_lag_1`)."
+        ),
+        "before_title": "Before Leakage Removal",
+        "after_title": "After Leakage Removal (Clean)",
+        "feat_col": "Feature",
+        "imp_col": "Importance",
+        "type_col": "Type",
+        "leak_type": "Data Leakage",
+        "valid_type": "Valid",
+        "arch_title": "End-to-End Machine Learning Pipeline",
+        "steps": [
+            ("1. Data Source", "100,000-row synthetic Supermarket Inventory & Demand CSV dataset"),
+            ("2. Cleaning & Leakage", "Removed Active_Batch_Count, Record_ID, Batch_ID, and Product_Name"),
+            ("3. Feature Engineering", "1/7-day lags, rolling averages, chronological 80/20 split"),
+            ("4. Model Training", "XGBoost (Clean): F1 = 0.9859, ROC-AUC = 1.0000"),
+            ("5. StokAI Dashboard", "Interactive risk gauge, sliders, and 7-day stock projection"),
+        ],
+        "cat_map": {
+            "Süt Ürünleri": "Dairy",
+            "Fırın": "Bakery",
+            "Tahıl ve Makarna": "Grains & Pasta",
+            "İçecek": "Beverages",
+            "Kiler": "Pantry",
+            "Dondurulmuş": "Frozen",
+            "Genel": "General",
+        },
+        "default_names": {
+            "PROD_057": "Whole Milk 1L",
+            "PROD_038": "Greek Yogurt 500g",
+            "PROD_041": "Aged Kashar Cheese 400g",
+            "PROD_009": "Whole Wheat Bread",
+            "PROD_012": "Butter Croissants 4-Pack",
+            "PROD_071": "Basmati Rice 2kg",
+            "PROD_063": "Spaghetti No.5 500g",
+            "PROD_082": "Sparkling Water 6-Pack",
+            "PROD_089": "Orange Juice 1L",
+            "PROD_069": "Extra Virgin Olive Oil 1L",
+            "PROD_095": "Organic Honey 500g",
+            "PROD_104": "Frozen Berries 500g",
+        },
+    },
+}
+
+# --- Üst Sağ Köşe Dil Anahtarı (Türkçe | English) ---
+_, top_lang_col = st.columns([9.5, 2.5])
+with top_lang_col:
+    try:
+        lang_choice = st.segmented_control(
+            "Language",
+            options=["Türkçe", "English"],
+            default="Türkçe",
+            label_visibility="collapsed",
+            key="lang_toggle",
+        )
+    except AttributeError:
+        lang_choice = st.radio(
+            "Language",
+            options=["Türkçe", "English"],
+            index=0,
+            horizontal=True,
+            label_visibility="collapsed",
+            key="lang_toggle",
+        )
+
+lang = "en" if lang_choice == "English" else "tr"
+T = TEXT[lang]
+
+# --- Varsayılan 12 Örnek Süpermarket Ürünü ---
 DEFAULT_ITEMS = [
     {"id": "PROD_057", "store": "STORE_01", "name": "Tam Yağlı Süt 1L", "category": "Süt Ürünleri", "stock": 38, "daily_sales": 28, "lead_time": 3, "rop": 95, "expiry": 4},
     {"id": "PROD_038", "store": "STORE_01", "name": "Süzme Yoğurt 500g", "category": "Süt Ürünleri", "stock": 62, "daily_sales": 26, "lead_time": 3, "rop": 85, "expiry": 7},
@@ -91,41 +409,57 @@ DEFAULT_ITEMS = [
     {"id": "PROD_104", "store": "STORE_01", "name": "Dondurulmuş Orman Meyveleri 500g", "category": "Dondurulmuş", "stock": 32, "daily_sales": 14, "lead_time": 3, "rop": 55, "expiry": 120},
 ]
 
-# --- Doğrulanmış Model Metrikleri ---
-CLASSIFICATION_DF = pd.DataFrame([
-    {"Model": "XGBoost (Temiz)", "Doğruluk (Accuracy)": 0.9990, "Kesinlik (Precision)": 0.9824, "Duyarlılık (Recall)": 0.9894, "F1-Skoru": 0.9859, "ROC-AUC": 1.0000, "Süre (sn)": 1.88},
-    {"Model": "Lojistik Regresyon (Temiz)", "Doğruluk (Accuracy)": 0.9928, "Kesinlik (Precision)": 0.8260, "Duyarlılık (Recall)": 1.0000, "F1-Skoru": 0.9047, "ROC-AUC": 1.0000, "Süre (sn)": 5.17},
-    {"Model": "Karar Ağacı (Temiz)", "Doğruluk (Accuracy)": 0.9964, "Kesinlik (Precision)": 0.9287, "Duyarlılık (Recall)": 0.9681, "F1-Skoru": 0.9480, "ROC-AUC": 0.9837, "Süre (sn)": 2.40},
-    {"Model": "Rastgele Orman (Temiz)", "Doğruluk (Accuracy)": 0.9856, "Kesinlik (Precision)": 0.7415, "Duyarlılık (Recall)": 0.8885, "F1-Skoru": 0.8084, "ROC-AUC": 0.9942, "Süre (sn)": 28.52},
-])
+def localize_item(item):
+    out = dict(item)
+    out["name"] = T["default_names"].get(item["id"], item["name"])
+    out["category"] = T["cat_map"].get(item["category"], item["category"])
+    return out
 
-REGRESSION_DF = pd.DataFrame([
-    {"Model": "Random Forest Regressor", "MAE": 0.005, "RMSE": 0.104, "R²": 0.9999, "Süre (sn)": 126.44},
-    {"Model": "XGBoost Regressor", "MAE": 0.012, "RMSE": 0.128, "R²": 0.9998, "Süre (sn)": 2.48},
-    {"Model": "Ridge Regression", "MAE": 0.606, "RMSE": 1.362, "R²": 0.9795, "Süre (sn)": 1.52},
-])
+def get_classification_df():
+    c = T["cls_cols"]
+    m = T["cls_models"]
+    return pd.DataFrame([
+        {c["Model"]: m["xgb"], c["Accuracy"]: 0.9990, c["Precision"]: 0.9824, c["Recall"]: 0.9894, c["F1"]: 0.9859, c["ROC"]: 1.0000, c["Time"]: 1.88},
+        {c["Model"]: m["lr"], c["Accuracy"]: 0.9928, c["Precision"]: 0.8260, c["Recall"]: 1.0000, c["F1"]: 0.9047, c["ROC"]: 1.0000, c["Time"]: 5.17},
+        {c["Model"]: m["dt"], c["Accuracy"]: 0.9964, c["Precision"]: 0.9287, c["Recall"]: 0.9681, c["F1"]: 0.9480, c["ROC"]: 0.9837, c["Time"]: 2.40},
+        {c["Model"]: m["rf"], c["Accuracy"]: 0.9856, c["Precision"]: 0.7415, c["Recall"]: 0.8885, c["F1"]: 0.8084, c["ROC"]: 0.9942, c["Time"]: 28.52},
+    ])
 
-FEATURE_BEFORE = pd.DataFrame([
-    {"Özellik": "Active_Batch_Count", "Önem": 0.630, "Tür": "Veri Sızıntısı"},
-    {"Özellik": "Applied_Discount_Percent", "Önem": 0.036, "Tür": "Geçerli"},
-    {"Özellik": "Effective_Demand_Units", "Önem": 0.018, "Tür": "Geçerli"},
-    {"Özellik": "Opening_Inventory_Units", "Önem": 0.014, "Tür": "Geçerli"},
-    {"Özellik": "Batch_ID", "Önem": 0.008, "Tür": "Veri Sızıntısı"},
-    {"Özellik": "Record_ID", "Önem": 0.007, "Tür": "Veri Sızıntısı"},
-    {"Özellik": "Baseline_Demand_Units", "Önem": 0.005, "Tür": "Geçerli"},
-])
+def get_regression_df():
+    c = T["reg_cols"]
+    m = T["reg_models"]
+    return pd.DataFrame([
+        {c["Model"]: m["rf"], c["MAE"]: 0.005, c["RMSE"]: 0.104, c["R2"]: 0.9999, c["Time"]: 126.44},
+        {c["Model"]: m["xgb"], c["MAE"]: 0.012, c["RMSE"]: 0.128, c["R2"]: 0.9998, c["Time"]: 2.48},
+        {c["Model"]: m["ridge"], c["MAE"]: 0.606, c["RMSE"]: 1.362, c["R2"]: 0.9795, c["Time"]: 1.52},
+    ])
 
-FEATURE_AFTER = pd.DataFrame([
-    {"Özellik": "Opening_Inventory_Units", "Önem": 0.490},
-    {"Özellik": "Effective_Demand_Units", "Önem": 0.260},
-    {"Özellik": "Baseline_Demand_Units", "Önem": 0.130},
-    {"Özellik": "stock_lag_1", "Önem": 0.025},
-    {"Özellik": "Received_Inventory_Units", "Önem": 0.008},
-    {"Özellik": "Product_ID (PROD_057)", "Önem": 0.007},
-    {"Özellik": "Expiring_Today_Units", "Önem": 0.006},
-    {"Özellik": "Store_ID (STORE_03)", "Önem": 0.005},
-    {"Özellik": "Days_To_Expiry", "Önem": 0.004},
-])
+def get_feature_before_df():
+    f, i, ty = T["feat_col"], T["imp_col"], T["type_col"]
+    lk, vl = T["leak_type"], T["valid_type"]
+    return pd.DataFrame([
+        {f: "Active_Batch_Count", i: 0.630, ty: lk},
+        {f: "Applied_Discount_Percent", i: 0.036, ty: vl},
+        {f: "Effective_Demand_Units", i: 0.018, ty: vl},
+        {f: "Opening_Inventory_Units", i: 0.014, ty: vl},
+        {f: "Batch_ID", i: 0.008, ty: lk},
+        {f: "Record_ID", i: 0.007, ty: lk},
+        {f: "Baseline_Demand_Units", i: 0.005, ty: vl},
+    ])
+
+def get_feature_after_df():
+    f, i = T["feat_col"], T["imp_col"]
+    return pd.DataFrame([
+        {f: "Opening_Inventory_Units", i: 0.490},
+        {f: "Effective_Demand_Units", i: 0.260},
+        {f: "Baseline_Demand_Units", i: 0.130},
+        {f: "stock_lag_1", i: 0.025},
+        {f: "Received_Inventory_Units", i: 0.008},
+        {f: "Product_ID (PROD_057)", i: 0.007},
+        {f: "Expiring_Today_Units", i: 0.006},
+        {f: "Store_ID (STORE_03)", i: 0.005},
+        {f: "Days_To_Expiry", i: 0.004},
+    ])
 
 def calc_risk(stock, daily_sales, lead_time, rop, expiry, promo=False):
     eff_sales = daily_sales * (1.35 if promo else 1.0)
@@ -141,7 +475,6 @@ def calc_risk(stock, daily_sales, lead_time, rop, expiry, promo=False):
                 "Days_To_Expiry": expiry,
                 "stock_lag_1": stock,
             }])
-            # Modelin eğitim sırasında öğrendiği sütun isimleri varsa hizala
             if hasattr(ML_MODEL, "feature_names_in_"):
                 input_df = input_df.reindex(columns=ML_MODEL.feature_names_in_, fill_value=0)
             prob = int(round(float(ML_MODEL.predict_proba(input_df)[0][1]) * 100))
@@ -153,11 +486,11 @@ def calc_risk(stock, daily_sales, lead_time, rop, expiry, promo=False):
         prob = int(round(max(2, min(99, 100.0 / (1.0 + np.exp(-raw))))))
     reorder = max(0, int(round(rop + eff_sales * lead_time * 2 - stock)))
     if prob >= 70:
-        level, color, cls = "YÜKSEK RİSK", "#ef4444", "high"
+        level, color, cls = T["risk_high"], "#ef4444", "high"
     elif prob >= 35:
-        level, color, cls = "ORTA RİSK", "#f59e0b", "med"
+        level, color, cls = T["risk_med"], "#f59e0b", "med"
     else:
-        level, color, cls = "DÜŞÜK RİSK", "#10b981", "low"
+        level, color, cls = T["risk_low"], "#10b981", "low"
     return prob, round(days_left, 1), reorder, level, color, cls, eff_sales
 
 def gauge_svg(prob, color, level):
@@ -176,7 +509,7 @@ def gauge_svg(prob, color, level):
                 stroke-linecap="round" stroke-dasharray="{arc - offset:.1f} {circ:.1f}"
                 transform="rotate(140 70 70)" />
         <text x="70" y="68" text-anchor="middle" font-size="28" font-weight="800" fill="#0f172a">{prob}%</text>
-        <text x="70" y="86" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">TÜKENME RİSKİ</text>
+        <text x="70" y="86" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">{T["gauge_sub"]}</text>
       </svg>
       <div style="background:{badge_bg};color:{color};font-size:11px;font-weight:700;padding:4px 12px;border-radius:999px;margin-top:-6px;">
         ● {level}
@@ -185,19 +518,19 @@ def gauge_svg(prob, color, level):
     """
 
 # --- Üst Marka Başlığı ---
-st.markdown("""
+st.markdown(f"""
 <div class="top-header">
   <div class="brand-wrap">
     <div class="brand-icon">📦</div>
     <div>
-      <p class="brand-title">Stokta Tükenme Riski Tahmin Paneli</p>
-      <p class="brand-sub">XGBoost (Temiz) Stokta Tükenme Riski ve Talep Tahmini</p>
+      <p class="brand-title">{T["brand_title"]}</p>
+      <p class="brand-sub">{T["brand_sub"]}</p>
     </div>
   </div>
   <div class="badge-row">
-    <span class="pill">● Veri Seti: <strong>100 Bin Satır</strong></span>
-    <span class="pill pill-blue">● En İyi Model: <strong>XGBoost F1 0.9859</strong></span>
-    <span class="pill pill-green">● ROC-AUC: <strong>1.0000</strong></span>
+    <span class="pill">● {T["pill_dataset"]} <strong>{T["pill_dataset_val"]}</strong></span>
+    <span class="pill pill-blue">● {T["pill_model"]} <strong>{T["pill_model_val"]}</strong></span>
+    <span class="pill pill-green">● {T["pill_roc"]} <strong>{T["pill_roc_val"]}</strong></span>
   </div>
 </div>
 """, unsafe_allow_html=True)
@@ -209,7 +542,7 @@ def load_ml_model():
         try:
             return joblib.load(path)
         except Exception as e:
-            st.sidebar.warning(f"Model yüklenemedi (sürüm farkı): {e}")
+            st.sidebar.warning(T["model_warn"].format(err=e))
             return None
     return None
 
@@ -243,31 +576,28 @@ def load_items_from_df(raw_df):
     return loaded
 
 with st.sidebar:
-    st.header("Tam Veri Setini Yükle")
-    uploaded = st.file_uploader("inventory_management.csv dosyasını yükleyin", type=["csv"])
+    st.header(T["sidebar_header"])
+    uploaded = st.file_uploader(T["upload_label"], type=["csv"])
     if uploaded is not None:
         raw_df = pd.read_csv(uploaded)
-        st.success(f"Yüklenen dosyadan {len(raw_df):,} satır okundu")
-        ITEMS = load_items_from_df(raw_df)
+        st.success(T["upload_ok"].format(n=len(raw_df)))
+        RAW_ITEMS = load_items_from_df(raw_df)
     elif os.path.exists("data/inventory_management.csv"):
         raw_df = pd.read_csv("data/inventory_management.csv")
-        st.success(f"Depodan {len(raw_df):,} satır yüklendi")
-        ITEMS = load_items_from_df(raw_df)
+        st.success(T["repo_ok"].format(n=len(raw_df)))
+        RAW_ITEMS = load_items_from_df(raw_df)
     else:
-        ITEMS = DEFAULT_ITEMS
-        st.info("12 örnek ürün kullanılıyor. Tüm ürünler için CSV dosyanızı yükleyin.")
+        RAW_ITEMS = DEFAULT_ITEMS
+        st.info(T["sample_info"])
+
+ITEMS = [localize_item(i) for i in RAW_ITEMS]
 
 # --- Oturum Durumu ---
-if "selected_item" not in st.session_state:
-    st.session_state.selected_item = ITEMS[0]["name"]
+if "selected_item_id" not in st.session_state:
+    st.session_state.selected_item_id = ITEMS[0]["id"]
 
 # --- 4 Sekmeli Menü ---
-tab1, tab2, tab3, tab4 = st.tabs([
-    "1. Ürün Risk Tahmini",
-    "2. Model Karşılaştırması",
-    "3. Veri Seti ve Sızıntı",
-    "4. Sistem Genel Bakış",
-])
+tab1, tab2, tab3, tab4 = st.tabs(T["tabs"])
 
 # ===================== SEKME 1: ÜRÜN RİSK TAHMİNİ =====================
 with tab1:
@@ -276,41 +606,48 @@ with tab1:
     with col_sel:
         with st.container(border=True):
             c_top1, c_top2 = st.columns([3, 1])
-            c_top1.markdown("**ÜRÜN SEÇİCİ**")
-            c_top2.caption(f"{len(ITEMS)} ürün")
+            c_top1.markdown(T["selector_title"])
+            c_top2.caption(T["item_count"].format(n=len(ITEMS)))
 
-            search = st.text_input("Ara", placeholder="Ürün adı ara...", label_visibility="collapsed")
-            stores = ["Tüm Mağazalar"] + sorted(list({i.get("store", "STORE_01") for i in ITEMS}))
+            search = st.text_input("Ara", placeholder=T["search_ph"], label_visibility="collapsed")
+            stores = [T["all_stores"]] + sorted(list({i.get("store", "STORE_01") for i in ITEMS}))
             selected_store = st.selectbox("Mağaza", stores, label_visibility="collapsed")
-            categories = ["Tümü"] + sorted(list({i["category"] for i in ITEMS}))
+            categories = [T["all_cats"]] + sorted(list({i["category"] for i in ITEMS}))
             selected_cat = st.selectbox("Kategori", categories, label_visibility="collapsed")
 
             filtered = [
                 i for i in ITEMS
-                if (selected_store == "Tüm Mağazalar" or i.get("store", "STORE_01") == selected_store)
-                and (selected_cat == "Tümü" or i["category"] == selected_cat)
+                if (selected_store == T["all_stores"] or i.get("store", "STORE_01") == selected_store)
+                and (selected_cat == T["all_cats"] or i["category"] == selected_cat)
                 and search.lower() in i["name"].lower()
             ]
 
             if not filtered:
-                st.info("Eşleşen ürün bulunamadı.")
+                st.info(T["no_match"])
             else:
                 for item in filtered:
                     p, _, _, _, _, r_cls, _ = calc_risk(
                         item["stock"], item["daily_sales"], item["lead_time"], item["rop"], item["expiry"]
                     )
-                    tag = "YÜKSEK" if r_cls == "high" else ("ORTA" if r_cls == "med" else "DÜŞÜK")
-                    is_sel = st.session_state.selected_item == item["name"]
-                    label = f"{'▶ ' if is_sel else ''}{item['name']}  ·  {tag} ({item['stock']} ad.)"
-                    if st.button(label, key=f"btn_{item.get('store', 'S1')}_{item['id']}_{item['name']}", use_container_width=True,
-                                 type="primary" if is_sel else "secondary"):
-                        st.session_state.selected_item = item["name"]
+                    tag = T["tag_high"] if r_cls == "high" else (T["tag_med"] if r_cls == "med" else T["tag_low"])
+                    is_sel = st.session_state.selected_item_id == item["id"]
+                    label = f"{'▶ ' if is_sel else ''}{item['name']}  ·  {tag} ({item['stock']} {T['unit_short']})"
+                    if st.button(
+                        label,
+                        key=f"btn_{item.get('store', 'S1')}_{item['id']}_{item['name']}",
+                        use_container_width=True,
+                        type="primary" if is_sel else "secondary",
+                    ):
+                        st.session_state.selected_item_id = item["id"]
                         st.rerun()
 
-    current = next((i for i in filtered if i["name"] == st.session_state.selected_item), filtered[0] if filtered else ITEMS[0])
+    current = next(
+        (i for i in filtered if i["id"] == st.session_state.selected_item_id),
+        filtered[0] if filtered else ITEMS[0],
+    )
 
     with col_main:
-        c_sliders_key = current["name"]
+        c_sliders_key = f"{current.get('store', 'S1')}_{current['id']}"
         s_stock = st.session_state.get(f"stock_{c_sliders_key}", current["stock"])
         s_sales = st.session_state.get(f"sales_{c_sliders_key}", current["daily_sales"])
         s_lead = st.session_state.get(f"lead_{c_sliders_key}", current["lead_time"])
@@ -332,47 +669,47 @@ with tab1:
                 st.markdown(f"<h2 style='margin:2px 0 12px 0;color:#0f172a;'>{current['name']}</h2>", unsafe_allow_html=True)
 
                 k1, k2, k3 = st.columns(3)
-                k1.markdown(f"<div class='mini-kpi'><div class='mini-kpi-label'>Tükenmeye Kalan Süre</div><div class='mini-kpi-val'>{days_left} gün</div></div>", unsafe_allow_html=True)
-                k2.markdown(f"<div class='mini-kpi'><div class='mini-kpi-label'>Önerilen Sipariş</div><div class='mini-kpi-val' style='color:#0284c7;'>{reorder} adet</div></div>", unsafe_allow_html=True)
-                k3.markdown(f"<div class='mini-kpi'><div class='mini-kpi-label'>Son Kullanma Süresi</div><div class='mini-kpi-val'>{s_exp} gün</div></div>", unsafe_allow_html=True)
+                k1.markdown(f"<div class='mini-kpi'><div class='mini-kpi-label'>{T['days_left']}</div><div class='mini-kpi-val'>{T['days_unit'].format(n=days_left)}</div></div>", unsafe_allow_html=True)
+                k2.markdown(f"<div class='mini-kpi'><div class='mini-kpi-label'>{T['order_qty']}</div><div class='mini-kpi-val' style='color:#0284c7;'>{T['order_unit'].format(n=reorder)}</div></div>", unsafe_allow_html=True)
+                k3.markdown(f"<div class='mini-kpi'><div class='mini-kpi-label'>{T['expiry_lbl']}</div><div class='mini-kpi-val'>{T['days_unit'].format(n=s_exp)}</div></div>", unsafe_allow_html=True)
 
                 if cls == "high":
-                    st.markdown(f"<div class='alert-high'>⚠️ <strong>Acil:</strong> Stok {days_left} gün içinde tükenecek ({s_lead} günlük tedarik süresinden önce). Hemen <strong>{reorder} adet</strong> sipariş verin.</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='alert-high'>{T['alert_high'].format(days=days_left, lead=s_lead, qty=reorder)}</div>", unsafe_allow_html=True)
                 elif cls == "med":
-                    st.markdown(f"<div class='alert-med'>⚠️ <strong>İzle:</strong> Stok yeniden sipariş noktasına ({s_rop} adet) yaklaşıyor. Yakın zamanda <strong>{reorder} adet</strong> ikmal planlayın.</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='alert-med'>{T['alert_med'].format(rop=s_rop, qty=reorder)}</div>", unsafe_allow_html=True)
                 else:
-                    st.markdown(f"<div class='alert-low'>✅ <strong>Sağlıklı Stok:</strong> Envanter {days_left} günlük talebi güvenle karşılıyor ({s_lead} günlük tedarik süresinin üzerinde).</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div class='alert-low'>{T['alert_low'].format(days=days_left, lead=s_lead)}</div>", unsafe_allow_html=True)
 
         # Alt Bölüm: Canlı Kaydırıcılar + 7 Günlük Çizgi Grafiği
         sl_col, ch_col = st.columns([4.2, 5.8], gap="medium")
 
         with sl_col:
             with st.container(border=True):
-                st.markdown("**Canlı Envanter Ayarları**")
-                st.caption("Stokta tükenme riskini simüle etmek için değişkenleri ayarlayın")
-                st.slider("Mevcut Stok (adet)", 0, 250, current["stock"], key=f"stock_{c_sliders_key}")
-                st.slider("Ortalama Günlük Satış (/gün)", 1, 80, current["daily_sales"], key=f"sales_{c_sliders_key}")
-                st.slider("Tedarik Süresi (gün)", 1, 14, current["lead_time"], key=f"lead_{c_sliders_key}")
-                st.slider("Yeniden Sipariş Noktası (ROP)", 10, 200, current["rop"], key=f"rop_{c_sliders_key}")
-                st.slider("Son Kullanma Süresine Kalan (gün)", 1, 365, current["expiry"], key=f"exp_{c_sliders_key}")
-                st.toggle("Aktif Kampanya (+%35 talep artışı)", value=False, key=f"promo_{c_sliders_key}")
+                st.markdown(T["sim_title"])
+                st.caption(T["sim_sub"])
+                st.slider(T["sl_stock"], 0, 250, current["stock"], key=f"stock_{c_sliders_key}")
+                st.slider(T["sl_sales"], 1, 80, current["daily_sales"], key=f"sales_{c_sliders_key}")
+                st.slider(T["sl_lead"], 1, 14, current["lead_time"], key=f"lead_{c_sliders_key}")
+                st.slider(T["sl_rop"], 10, 200, current["rop"], key=f"rop_{c_sliders_key}")
+                st.slider(T["sl_exp"], 1, 365, current["expiry"], key=f"exp_{c_sliders_key}")
+                st.toggle(T["tg_promo"], value=False, key=f"promo_{c_sliders_key}")
 
         with ch_col:
             with st.container(border=True):
-                st.markdown("**7 Günlük Tahmini Stok Seviyesi**")
-                st.caption("Tahmini envanter erimesi ve yeniden sipariş noktası")
-                days = ["Bugün", "1. Gün", "2. Gün", "3. Gün", "4. Gün", "5. Gün", "6. Gün", "7. Gün"]
+                st.markdown(T["chart_title"])
+                st.caption(T["chart_sub"])
+                days_labels = T["days_axis"]
                 proj = [max(0, round(s_stock - eff_sales * d, 1)) for d in range(8)]
 
                 fig = go.Figure()
                 fig.add_trace(go.Scatter(
-                    x=days, y=proj, mode="lines+markers", name="Tahmini Stok",
+                    x=days_labels, y=proj, mode="lines+markers", name=T["proj_name"],
                     line=dict(color="#0284c7", width=3),
                     marker=dict(size=8, color="#0284c7"),
                     fill="tozeroy", fillcolor="rgba(2, 132, 199, 0.12)",
                 ))
                 fig.add_trace(go.Scatter(
-                    x=days, y=[s_rop] * 8, mode="lines", name="Yeniden Sipariş Noktası",
+                    x=days_labels, y=[s_rop] * 8, mode="lines", name=T["rop_name"],
                     line=dict(color="#f59e0b", width=2.5, dash="dash"),
                 ))
                 fig.update_layout(
@@ -388,57 +725,67 @@ with tab1:
 
 # ===================== SEKME 2: MODEL KARŞILAŞTIRMASI =====================
 with tab2:
+    cls_df = get_classification_df()
+    reg_df = get_regression_df()
+    cc = T["cls_cols"]
+
     with st.container(border=True):
-        st.subheader("Sınıflandırma Modelleri (Veri Sızıntısından Arındırılmış)")
-        st.dataframe(CLASSIFICATION_DF, use_container_width=True, hide_index=True)
-        melted = CLASSIFICATION_DF.melt(
-            id_vars="Model",
-            value_vars=["Kesinlik (Precision)", "Duyarlılık (Recall)", "F1-Skoru", "ROC-AUC"],
-            var_name="Metrik", value_name="Skor"
+        st.subheader(T["cls_title"])
+        st.dataframe(cls_df, use_container_width=True, hide_index=True)
+        melted = cls_df.melt(
+            id_vars=cc["Model"],
+            value_vars=[cc["Precision"], cc["Recall"], cc["F1"], cc["ROC"]],
+            var_name=T["metric_var"],
+            value_name=T["score_var"],
         )
-        fig_c = px.bar(melted, x="Model", y="Skor", color="Metrik", barmode="group", range_y=[0.7, 1.01],
-                       color_discrete_sequence=["#0284c7", "#f59e0b", "#10b981", "#6366f1"])
+        fig_c = px.bar(
+            melted, x=cc["Model"], y=T["score_var"], color=T["metric_var"],
+            barmode="group", range_y=[0.7, 1.01],
+            color_discrete_sequence=["#0284c7", "#f59e0b", "#10b981", "#6366f1"],
+        )
         fig_c.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", height=320)
         st.plotly_chart(fig_c, use_container_width=True)
 
     with st.container(border=True):
-        st.subheader("Talep Tahmini Modelleri (Regresyon)")
-        st.dataframe(REGRESSION_DF, use_container_width=True, hide_index=True)
+        st.subheader(T["reg_title"])
+        st.dataframe(reg_df, use_container_width=True, hide_index=True)
 
 # ===================== SEKME 3: VERİ SETİ VE SIZINTI =====================
 with tab3:
-    st.warning(
-        "**Veri Sızıntısı Giderildi:** `Active_Batch_Count` (~%63 önem), `Record_ID`, `Batch_ID` "
-        "ve `Product_Name` sütunları çıkarılarak XGBoost modelinin gerçek operasyonel özellikleri öğrenmesi sağlandı "
-        "(`Opening_Inventory_Units`, `Effective_Demand_Units`, `Baseline_Demand_Units` ve `stock_lag_1`)."
-    )
+    st.warning(T["leak_warn"])
+    fb_df = get_feature_before_df()
+    fa_df = get_feature_after_df()
     c1, c2 = st.columns(2)
     with c1:
         with st.container(border=True):
-            st.subheader("Sızıntı Temizliği Öncesi")
-            fb = px.bar(FEATURE_BEFORE.sort_values("Önem"), x="Önem", y="Özellik", orientation="h",
-                        color="Tür", color_discrete_map={"Veri Sızıntısı": "#ef4444", "Geçerli": "#64748b"})
+            st.subheader(T["before_title"])
+            fb = px.bar(
+                fb_df.sort_values(T["imp_col"]),
+                x=T["imp_col"], y=T["feat_col"], orientation="h",
+                color=T["type_col"],
+                color_discrete_map={T["leak_type"]: "#ef4444", T["valid_type"]: "#64748b"},
+            )
             fb.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", height=320)
             st.plotly_chart(fb, use_container_width=True)
     with c2:
         with st.container(border=True):
-            st.subheader("Sızıntı Temizliği Sonrası (Temiz)")
-            fa = px.bar(FEATURE_AFTER.sort_values("Önem"), x="Önem", y="Özellik", orientation="h",
-                        color_discrete_sequence=["#10b981"])
+            st.subheader(T["after_title"])
+            fa = px.bar(
+                fa_df.sort_values(T["imp_col"]),
+                x=T["imp_col"], y=T["feat_col"], orientation="h",
+                color_discrete_sequence=["#10b981"],
+            )
             fa.update_layout(plot_bgcolor="#ffffff", paper_bgcolor="#ffffff", height=320)
             st.plotly_chart(fa, use_container_width=True)
 
 # ===================== SEKME 4: SİSTEM GENEL BAKIŞ =====================
 with tab4:
     with st.container(border=True):
-        st.subheader("Uçtan Uca Makine Öğrenmesi Akış Mimarisi")
-        steps = [
-            ("1. Veri Kaynağı", "100.000 satırlık sentetik Süpermarket Envanter ve Talep CSV veri seti"),
-            ("2. Temizlik ve Sızıntı", "Active_Batch_Count, Record_ID, Batch_ID ve Product_Name çıkarıldı"),
-            ("3. Özellik Mühendisliği", "1/7 günlük gecikmeler, hareketli ortalamalar, kronolojik %80/%20 ayrım"),
-            ("4. Model Eğitimi", "XGBoost (Temiz): F1 = 0.9859, ROC-AUC = 1.0000"),
-            ("5. StokAI Paneli", "Etkileşimli risk göstergesi, kaydırıcılar ve 7 günlük stok tahmini"),
-        ]
+        st.subheader(T["arch_title"])
         cols = st.columns(5)
-        for col, (title, desc) in zip(cols, steps):
-            col.markdown(f"<div class='mini-kpi' style='height:125px;'><strong>{title}</strong><br><span style='font-size:12px;color:#475569;'>{desc}</span></div>", unsafe_allow_html=True)
+        for col, (title, desc) in zip(cols, T["steps"]):
+            col.markdown(
+                f"<div class='mini-kpi' style='height:125px;'><strong>{title}</strong><br>"
+                f"<span style='font-size:12px;color:#475569;'>{desc}</span></div>",
+                unsafe_allow_html=True,
+            )
