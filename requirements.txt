@@ -1,7 +1,9 @@
 streamlit
 pandas
 numpy
-scikit-learn==1.6.1
-xgboost==3.4.1
+scikit-learn
+xgboost
 joblib
+matplotlib
+seaborn
 plotly
